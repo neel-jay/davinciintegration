@@ -1,0 +1,21 @@
+# DaVinci Resolve + Kimi Integration Requirements
+
+# MCP Framework for Kimi CLI integration
+mcp>=1.0.0
+
+# HTTP server for API communication
+fastapi>=0.104.0
+uvicorn>=0.24.0
+
+# Utility libraries
+pydantic>=2.5.0
+python-dotenv>=1.0.0
+
+# Type hints
+typing-extensions>=4.8.0
+
+# Logging
+structlog>=23.0.0
+
+# Optional: For advanced media handling
+# ffmpeg-python>=0.2.0

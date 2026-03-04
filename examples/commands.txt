@@ -1,0 +1,27 @@
+# Example batch commands for DaVinci Resolve CLI
+# Run with: python davinci_cli.py --batch examples/commands.txt
+
+# Create a new project
+create a new project called Automated Edit
+
+# Create timeline
+create a timeline called Main Sequence
+
+# Import some media (update paths for your system)
+# import /path/to/your/video.mp4
+
+# Add to timeline
+# add video.mp4 to track 1
+
+# Make some edits
+# cut the clip at 5 seconds
+# cut the clip at 10 seconds
+
+# Switch to color page for grading
+switch to the color page
+
+# Go to deliver page for export
+switch to the deliver page
+
+# Export
+export as 1080p mp4
