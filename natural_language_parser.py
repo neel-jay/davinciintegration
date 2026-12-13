@@ -11,6 +11,12 @@ from dataclasses import dataclass
 from enum import Enum
 import logging
 
+try:  # GPT Astra 6.3 integration is optional; parser works without it.
+    from astra_client import AstraError
+except Exception:  # pragma: no cover
+    class AstraError(RuntimeError):  # type: ignore
+        pass
+
 logger = logging.getLogger(__name__)
 
 
@@ -53,8 +59,10 @@ class NaturalLanguageParser:
     - "Export as 1080p mp4 to Desktop"
     """
     
-    def __init__(self):
+    def __init__(self, astra_client=None):
         self.patterns = self._compile_patterns()
+        # Optional GPT Astra 6.3 client, used only when no regex matches.
+        self.astra_client = astra_client
     
     def _compile_patterns(self) -> Dict[CommandType, List[re.Pattern]]:
         """Compile regex patterns for command matching"""
@@ -147,6 +155,22 @@ class NaturalLanguageParser:
                         raw_text=text
                     )
         
+        # No regex match — fall back to GPT Astra 6.3 when configured.
+        if self.astra_client is not None:
+            try:
+                result = self.astra_client.parse_command(text)
+                cmd_type = CommandType(result["command_type"])
+                if cmd_type is not CommandType.UNKNOWN:
+                    logger.info("Parsed via GPT Astra 6.3: %s", cmd_type.value)
+                    return ParsedCommand(
+                        command_type=cmd_type,
+                        parameters=result.get("parameters") or {},
+                        confidence=0.85,
+                        raw_text=text,
+                    )
+            except (AstraError, ValueError, KeyError) as e:
+                logger.warning("GPT Astra 6.3 fallback failed, returning UNKNOWN: %s", e)
+
         # No match found
         return ParsedCommand(
             command_type=CommandType.UNKNOWN,
