@@ -1,15 +1,14 @@
-# DaVinci Resolve + Kimi Integration
+# DaVinci Resolve + GPT Astra 6.3 Integration
 
-Edit videos in DaVinci Resolve using natural language commands through Kimi CLI.
-
-Now powered by **GPT Astra 6.3** (`gpt-astra-6.3`): when the built-in regex
-parser doesn't understand an instruction, the request falls back to Astra 6.3,
-which returns a validated structured command. Regex parsing remains the
-default — fast, offline, deterministic — Astra only steps in on a miss.
+Edit videos in DaVinci Resolve using natural language commands powered by
+**GPT Astra 6.3** (`gpt-astra-6.3`). When the built-in regex parser doesn't
+understand an instruction, the request falls back to Astra 6.3, which returns
+a validated structured command. Regex parsing remains the default — fast,
+offline, deterministic — Astra 6.3 only steps in on a miss.
 
 ## Overview
 
-This project provides a bridge between Kimi (Moonshot AI) and DaVinci Resolve, allowing you to control video editing operations using natural language commands.
+This project integrates **GPT Astra 6.3** with DaVinci Resolve, allowing you to control video editing operations using natural language commands — parsed locally by regex patterns, with GPT Astra 6.3 as the intelligence layer for anything the patterns miss.
 
 ## Features
 
@@ -24,7 +23,7 @@ This project provides a bridge between Kimi (Moonshot AI) and DaVinci Resolve, a
 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌─────────────────┐
-│   Kimi CLI  │────▶│   MCP Server │────▶│ DaVinci Resolve │
+│ GPT Astra   │────▶│   MCP Server │────▶│ DaVinci Resolve │
 │  (Natural   │     │  (This Tool) │     │   (Python API)  │
 │   Language) │     │              │     │                 │
 └─────────────┘     └──────────────┘     └─────────────────┘
@@ -36,7 +35,7 @@ This project provides a bridge between Kimi (Moonshot AI) and DaVinci Resolve, a
 
 1. DaVinci Resolve Studio (Free version has limited Python API access)
 2. Python 3.10+
-3. Kimi CLI installed
+3. GPT Astra 6.3 API access (an `ASTRA_API_KEY` for an OpenAI-compatible endpoint — see [GPT Astra 6.3 Integration](#gpt-astra-63-integration))
 
 ### Setup
 
@@ -51,13 +50,13 @@ cd davinciintegration
 pip install -r requirements.txt
 ```
 
-3. Configure Kimi CLI to use the MCP server (see below)
+3. Configure your MCP client to use the MCP server (see below)
 
 ## Configuration
 
-### Add MCP Server to Kimi CLI
+### Add the MCP Server to Your MCP Client
 
-Edit your Kimi CLI configuration file (usually `~/.config/kimi-cli/config.toml`):
+Point your MCP client's server configuration at the MCP server, for example:
 
 ```toml
 [mcp.servers.davinci-resolve]
@@ -97,18 +96,20 @@ offline with a mock transport: `python -m unittest`.
 
 ## Usage
 
-Once configured, you can use natural language commands in Kimi CLI:
+Once configured, drive DaVinci Resolve with natural language commands —
+through the CLI (with GPT Astra 6.3 fallback via `--astra`) or through any
+MCP client connected to the MCP server:
 
 ```bash
-kimi "Create a new timeline called 'My Project' and import the video at /path/to/video.mp4"
+python davinci_cli.py --astra "Create a new timeline called 'My Project' and import the video at /path/to/video.mp4"
 ```
 
 ```bash
-kimi "Cut the clip at 5 seconds and add a fade-in effect"
+python davinci_cli.py --astra "Cut the clip at 5 seconds and add a fade-in effect"
 ```
 
 ```bash
-kimi "Export the timeline as 1080p MP4 to ~/Desktop/output.mp4"
+python davinci_cli.py --astra "Export the timeline as 1080p MP4 to ~/Desktop/output.mp4"
 ```
 
 ## Available Commands
