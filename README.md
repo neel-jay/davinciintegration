@@ -2,6 +2,11 @@
 
 Edit videos in DaVinci Resolve using natural language commands through Kimi CLI.
 
+Now powered by **GPT Astra 6.3** (`gpt-astra-6.3`): when the built-in regex
+parser doesn't understand an instruction, the request falls back to Astra 6.3,
+which returns a validated structured command. Regex parsing remains the
+default — fast, offline, deterministic — Astra only steps in on a miss.
+
 ## Overview
 
 This project provides a bridge between Kimi (Moonshot AI) and DaVinci Resolve, allowing you to control video editing operations using natural language commands.
@@ -64,6 +69,31 @@ Or run the setup script:
 ```bash
 python setup_mcp.py
 ```
+
+## GPT Astra 6.3 Integration
+
+`astra_client.py` is a dependency-free GPT Astra 6.3 client (any
+OpenAI-compatible chat-completions endpoint). Configure it via environment:
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `ASTRA_API_KEY` | Yes, to enable | — | API key for the Astra endpoint |
+| `ASTRA_BASE_URL` | No | `https://api.openai.com/v1` | OpenAI-compatible base URL |
+| `ASTRA_MODEL` | No | `gpt-astra-6.3` | Model id |
+| `ASTRA_TIMEOUT` | No | `30` | Request timeout (seconds) |
+
+Wire it in two places:
+
+```bash
+# CLI: Astra fallback for commands the regex parser misses
+python davinci_cli.py --astra "make the sunset shot feel warmer and nostalgic"
+
+# MCP: parse_natural_language tool with {"text": "...", "use_astra": true}
+```
+
+If `ASTRA_API_KEY` is unset, Astra stays disabled and everything degrades
+gracefully to regex-only parsing. See `.env.example`. Tests run fully
+offline with a mock transport: `python -m unittest`.
 
 ## Usage
 

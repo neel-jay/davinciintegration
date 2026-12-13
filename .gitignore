@@ -52,3 +52,6 @@ temp/
 # Logs
 *.log
 logs/
+
+# Secrets (GPT Astra 6.3 keys etc.) — keep .env.example, never .env
+.env
