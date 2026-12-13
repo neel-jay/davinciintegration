@@ -21,13 +21,27 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from davinci_resolve_api import get_resolve_api, reset_resolve_api, ResolveError
 from natural_language_parser import NaturalLanguageParser, CommandType
+from astra_client import AstraClient, AstraConfig, MODEL_LABEL
+
+
+def _make_astra_client(use_astra: bool):
+    """Build a GPT Astra 6.3 client when requested via flag/env and configured."""
+    env_on = os.environ.get("DAVINCI_USE_ASTRA", "").lower() in ("1", "true", "yes")
+    if not (use_astra or env_on):
+        return None
+    client = AstraClient()
+    if not client.config.enabled:
+        print(f"⚠ {MODEL_LABEL} requested but ASTRA_API_KEY is not set — using regex parser only")
+        return None
+    print(f"✓ {MODEL_LABEL} enabled (model: {client.model})")
+    return client
 
 
 class DaVinciCLI:
     """Command-line interface for DaVinci Resolve"""
-    
-    def __init__(self):
-        self.parser = NaturalLanguageParser()
+
+    def __init__(self, use_astra: bool = False):
+        self.parser = NaturalLanguageParser(astra_client=_make_astra_client(use_astra))
         self.api = None
         self.connect()
     
@@ -212,11 +226,16 @@ def main():
         "--batch",
         help="Execute multiple commands from a file"
     )
-    
+    parser.add_argument(
+        "--astra",
+        action="store_true",
+        help=f"Use {MODEL_LABEL} as a fallback parser for commands the regex parser misses (needs ASTRA_API_KEY)"
+    )
+
     args = parser.parse_args()
-    
+
     # Initialize CLI
-    cli = DaVinciCLI()
+    cli = DaVinciCLI(use_astra=args.astra)
     
     if not cli.api:
         sys.exit(1)

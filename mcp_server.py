@@ -25,12 +25,14 @@ from mcp.types import (
 )
 
 from davinci_resolve_api import (
-    DaVinciResolveAPI, 
-    ResolveError, 
+    DaVinciResolveAPI,
+    ResolveError,
     ExportSettings,
     get_resolve_api,
     reset_resolve_api
 )
+from natural_language_parser import NaturalLanguageParser
+from astra_client import AstraClient, MODEL_LABEL
 
 # Configure logging
 logging.basicConfig(
@@ -260,6 +262,25 @@ async def list_tools() -> List[Tool]:
             }}
         ),
         Tool(
+            name="parse_natural_language",
+            description=f"Parse a natural-language editing instruction into a structured command (regex first, {MODEL_LABEL} fallback when use_astra is true)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": "Natural-language instruction, e.g. 'export as 1080p mp4'"
+                    },
+                    "use_astra": {
+                        "type": "boolean",
+                        "description": "Fall back to GPT Astra 6.3 when regex parsing finds no match (needs ASTRA_API_KEY)",
+                        "default": False
+                    }
+                },
+                "required": ["text"]
+            }
+        ),
+        Tool(
             name="set_playhead",
             description="Move the playhead to a specific time",
             inputSchema={
@@ -391,6 +412,25 @@ Audio Tracks: {info.get('track_count', {}).get('audio', 0)}"""
             else:
                 return [TextContent(type="text", text="Failed to razor at frame")]
         
+        elif name == "parse_natural_language":
+            text = arguments.get("text")
+            if not text:
+                return [TextContent(type="text", text="Error: Text is required")]
+            astra_client = None
+            if arguments.get("use_astra"):
+                candidate = AstraClient()
+                if candidate.config.enabled:
+                    astra_client = candidate
+                else:
+                    logger.warning(f"{MODEL_LABEL} requested but ASTRA_API_KEY not set; regex-only parsing")
+            parsed = NaturalLanguageParser(astra_client=astra_client).parse(text)
+            return [TextContent(type="text", text=json.dumps({
+                "command_type": parsed.command_type.value,
+                "parameters": parsed.parameters,
+                "confidence": parsed.confidence,
+                "via_astra": astra_client is not None and parsed.command_type.value != "unknown",
+            }))]
+
         elif name == "set_playhead":
             frame = arguments.get("frame")
             if frame is None:
