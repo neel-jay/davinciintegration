@@ -75,18 +75,19 @@ class NaturalLanguageParser:
                 re.compile(r"add (?:a )?timeline(?: called| named)?\s+(.+?)$", re.I),
             ],
             CommandType.IMPORT_MEDIA: [
-                re.compile(r"import\s+(.+?)(?:\s+to|\s+into|\s+in)?(?:\s+the)?\s+(?:media pool|project)?", re.I),
-                re.compile(r"add (?:media|file|video|clip)\s+(.+?)(?:\s+to)?", re.I),
-                re.compile(r"bring in\s+(.+?)$", re.I),
+                re.compile(r"import\s+(.+)$", re.I),
+                re.compile(r"bring in\s+(.+)$", re.I),
             ],
             CommandType.ADD_CLIP: [
-                re.compile(r"add\s+(.+?)\s+to (?:the )?timeline", re.I),
+                re.compile(r"add\s+(.+?)\s+to (?:the )?(?:timeline|track\s+\d+)", re.I),
                 re.compile(r"place\s+(.+?)\s+on (?:the )?timeline", re.I),
                 re.compile(r"put\s+(.+?)\s+(?:on|in)(?: the)? timeline", re.I),
+                re.compile(r"add (?:media|file|video|clip)(?: the)?\s+(.+?)(?:\s+to\s+(?:the )?(?:timeline|track\s+\d+))?$", re.I),
             ],
             CommandType.CUT_CLIP: [
                 re.compile(r"cut(?: the)? clip(?: at)?\s+(.+?)$", re.I),
                 re.compile(r"split(?: the)? clip(?: at)?\s+(.+?)$", re.I),
+                re.compile(r"split(?:\s+at)?\s+(.+?)$", re.I),
                 re.compile(r"razor(?: at)?\s+(.+?)$", re.I),
             ],
             CommandType.TRIM_CLIP: [
@@ -170,7 +171,9 @@ class NaturalLanguageParser:
         
         elif cmd_type == CommandType.IMPORT_MEDIA:
             path = groups[0].strip() if groups else ""
-            params["file_paths"] = [p.strip() for p in path.split(",") if p.strip()]
+            # Strip a trailing destination phrase, e.g. "to the media pool".
+            path = re.sub(r"\s+(?:to|into|in)(?:\s+the)?(?:\s+(?:media pool|project))?\s*$", "", path, flags=re.I)
+            params["file_paths"] = [p.strip().strip("'\"") for p in path.split(",") if p.strip()]
         
         elif cmd_type == CommandType.ADD_CLIP:
             params["clip_name"] = groups[0].strip() if groups else ""
@@ -189,9 +192,10 @@ class NaturalLanguageParser:
             settings = groups[0].strip() if groups else ""
             params.update(self._parse_export_settings(settings))
             # Also check for path in the full text
-            path_match = re.search(r"(?:to|as)\s+(.+\.(mp4|mov|avi|mkv))") or re.search(r"to (?:the )?(?:desktop|documents|downloads|folder)?", text, re.I)
+            path_match = re.search(r"\bto\s+(?:the\s+)?([^\s]+?\.(?:mp4|mov|avi|mkv))\b", text, re.I) or re.search(r"to (?:the )?(desktop|documents|downloads|folder)?", text, re.I)
             if path_match:
-                params["directory"] = self._parse_path(path_match.group(1) if path_match.groups() else "~/Desktop")
+                target = path_match.group(1) if path_match.groups() and path_match.group(1) else "~/Desktop"
+                params["directory"] = self._parse_path(target)
         
         elif cmd_type == CommandType.SWITCH_PAGE:
             params["page"] = groups[0].lower() if groups else "edit"
@@ -212,9 +216,12 @@ class NaturalLanguageParser:
         result = {"seconds": 0, "frames": 0, "timecode": None}
         
         # Timecode format (HH:MM:SS:FF)
-        timecode_match = re.match(r"(\d{2}):(\d{2}):(\d{2}):(\d{2})", time_str)
+        timecode_match = re.match(r"(\d{1,2}):(\d{2}):(\d{2}):(\d{2})", time_str)
         if timecode_match:
+            hours, minutes, seconds, frames = (int(g) for g in timecode_match.groups())
             result["timecode"] = time_str
+            result["seconds"] = float(hours * 3600 + minutes * 60 + seconds)
+            result["frames"] = frames
             return result
         
         # Minutes:seconds format (M:SS or MM:SS)
@@ -229,10 +236,10 @@ class NaturalLanguageParser:
             result["seconds"] = float(sec_match.group(1))
             return result
         
-        # Frames
-        frame_match = re.search(r"(\d+)\s*(?:frame|frm)s?", time_str, re.I)
+        # Frames: "120 frames" or "frame 120"
+        frame_match = re.search(r"(\d+)\s*(?:frames?|frm)|\b(?:frames?|frm)\s+(\d+)", time_str, re.I)
         if frame_match:
-            result["frames"] = int(frame_match.group(1))
+            result["frames"] = int(frame_match.group(1) or frame_match.group(2))
             return result
         
         # Just a number - assume seconds
@@ -252,12 +259,21 @@ class NaturalLanguageParser:
         """Parse export settings from string"""
         params = {}
         
-        # Resolution
-        res_match = re.search(r"(\d{3,4})[px]?(?:\s*x\s*)?(\d{3,4})?", settings_str, re.I)
+        # Resolution: explicit WxH, or a known preset label (avoid matching
+        # arbitrary numbers such as years or parts of file names).
+        res_match = re.search(r"\b(\d{3,4})\s*x\s*(\d{3,4})\b", settings_str, re.I)
         if res_match:
-            width = res_match.group(1)
-            height = res_match.group(2) if res_match.group(2) else str(int(width) * 9 // 16)
-            params["resolution"] = f"{width}x{height}"
+            params["resolution"] = f"{res_match.group(1)}x{res_match.group(2)}"
+        else:
+            presets = {
+                "720p": "1280x720", "1080p": "1920x1080", "1440p": "2560x1440",
+                "2160p": "3840x2160", "4k": "3840x2160", "8k": "7680x4320",
+                "480p": "854x480", "360p": "640x360",
+            }
+            for label, res in presets.items():
+                if re.search(rf"\b{label}\b", settings_str, re.I):
+                    params["resolution"] = res
+                    break
         
         # Format
         format_match = re.search(r"\.(mp4|mov|avi|mkv|prores|dnxhd)", settings_str, re.I)
@@ -283,10 +299,18 @@ class NaturalLanguageParser:
         
         path_str = path_str.strip().strip("'\"")
         
+        # Real paths (contain a separator): expand ~ and, for media files,
+        # return the containing directory rather than the file itself.
+        if "/" in path_str or "\\" in path_str:
+            expanded = os.path.expanduser(path_str)
+            if re.search(r"\.(mp4|mov|avi|mkv)$", expanded, re.I):
+                return os.path.dirname(expanded) or "."
+            return expanded
+
         # Expand home directory
         if path_str.startswith("~"):
             path_str = os.path.expanduser(path_str)
-        
+
         # Handle common shortcuts
         shortcuts = {
             "desktop": os.path.expanduser("~/Desktop"),
@@ -334,8 +358,9 @@ class NaturalLanguageParser:
         Returns:
             List of ParsedCommand objects
         """
-        # Split by common separators
-        separators = r'(?:then|and|next|after that|;|\n)'
+        # Split by common separators. Bare "and" is deliberately NOT a
+        # separator: it appears inside names ("Rock and Roll") and paths.
+        separators = r'(?:\s+and then\s+|\s+then\s+|\s+after that\s+|;|\n|\s+next\s*,\s*)'
         parts = re.split(separators, text, flags=re.I)
         
         commands = []
